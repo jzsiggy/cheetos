@@ -54,8 +54,12 @@ export const messageRouter = router({
         .where(eq(messages.chatId, input.chatId))
         .orderBy(messages.createdAt);
 
-      // Attach each assistant message's citations (joined to files for the
-      // display name and soft-delete state).
+      // Attach each assistant message's citations. The join to `files`
+      // intentionally does NOT filter out soft-deleted files: a citation on a
+      // past answer must keep resolving (to file name, section, snippet) even
+      // after the document is deleted — it's flagged `fileDeleted` so the UI can
+      // mark it "(deleted)". Display fields are snapshotted on `messageCitations`
+      // so resolution survives even if the underlying chunk is later removed.
       const messageIds = chatMessages.map((m) => m.id);
       const citationRows = messageIds.length
         ? await ctx.db

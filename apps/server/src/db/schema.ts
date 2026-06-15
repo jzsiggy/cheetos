@@ -7,7 +7,13 @@ import {
   timestamp,
   integer,
   primaryKey,
+  index,
+  vector,
 } from "drizzle-orm/pg-core";
+
+// Dimension of the embedding vectors. Tied to the embedding model
+// (voyage-law-2 -> 1024). Changing the model means re-embedding all chunks.
+export const EMBEDDING_DIMENSIONS = 1024;
 
 export const MESSAGE_ROLES = ["user", "assistant"] as const;
 export type MessageRole = (typeof MESSAGE_ROLES)[number];
@@ -60,6 +66,39 @@ export const files = pgTable("files", {
   deletedAt: timestamp("deleted_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// A chunk of an uploaded document with its embedding. Chunks carry locating
+// metadata (section path, page, char offsets) so retrieved context can cite
+// exactly where it came from. A chunk never crosses a page boundary.
+export const documentChunks = pgTable(
+  "document_chunks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fileId: uuid("file_id")
+      .references(() => files.id, { onDelete: "cascade" })
+      .notNull(),
+    chunkIndex: integer("chunk_index").notNull(),
+    // Heading/section path within the document (e.g. "4.2 Termination"); null
+    // when no structure was detectable and the boundary-aware fallback applied.
+    sectionPath: text("section_path"),
+    // 1-based page number for paged formats (PDF); null otherwise.
+    page: integer("page"),
+    // Character offsets into the full extracted document text.
+    charStart: integer("char_start").notNull(),
+    charEnd: integer("char_end").notNull(),
+    content: text("content").notNull(),
+    tokenCount: integer("token_count").notNull(),
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("document_chunks_embedding_idx").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
+    index("document_chunks_file_idx").on(table.fileId),
+  ],
+);
 
 // Join table: a message can reference many files, and a file can be
 // referenced by many messages.

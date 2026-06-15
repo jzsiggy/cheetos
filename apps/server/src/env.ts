@@ -15,6 +15,9 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
   REDIS_URL: z.string().url(),
+  // Optional: when absent, a deterministic local fake embedder is used so the
+  // pipeline runs without a key. Set it to embed with the real Voyage API.
+  VOYAGE_API_KEY: z.string().min(1).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

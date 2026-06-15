@@ -5,12 +5,13 @@ import { FILE_PROCESSING_QUEUE, redisConnection } from "./lib/queue";
 import { processFile, type FileProcessingJob } from "./lib/process-file";
 import { db, pool } from "./db";
 import { storage } from "./lib/storage";
+import { embedder, usingRealEmbeddings, EMBEDDING_MODEL } from "./lib/embedder";
 import { files } from "./db/schema";
 
 const worker = new Worker<FileProcessingJob>(
   FILE_PROCESSING_QUEUE,
   async (job) => {
-    await processFile(job.data, { db, storage });
+    await processFile(job.data, { db, storage, embedder });
   },
   { connection: redisConnection, concurrency: 5 },
 );
@@ -41,6 +42,11 @@ worker.on("error", (err) => {
 });
 
 console.log(`[worker] listening on "${FILE_PROCESSING_QUEUE}"`);
+console.log(
+  usingRealEmbeddings
+    ? `[worker] embeddings: Voyage (${EMBEDDING_MODEL})`
+    : "[worker] embeddings: LOCAL FAKE (set VOYAGE_API_KEY for real voyage-law-2)",
+);
 
 async function shutdown() {
   console.log("[worker] shutting down...");

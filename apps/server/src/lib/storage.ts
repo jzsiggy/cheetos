@@ -19,6 +19,8 @@ export interface Storage {
   objectExists(key: string): Promise<boolean>;
   // Presigned GET URL for reading an object back (used by later slices).
   createPresignedDownloadUrl(key: string, expiresInSeconds?: number): Promise<string>;
+  // Read an object's full contents (used by the processing worker).
+  getBytes(key: string): Promise<Buffer>;
 }
 
 const PRESIGN_TTL_SECONDS = 60 * 5;
@@ -87,6 +89,17 @@ class S3Storage implements Storage {
     await this.ensureBucket();
     const command = new GetObjectCommand({ Bucket: this.bucket, Key: key });
     return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+  }
+
+  async getBytes(key: string): Promise<Buffer> {
+    const res = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+    if (!res.Body) {
+      throw new Error(`Object ${key} has no body`);
+    }
+    const bytes = await res.Body.transformToByteArray();
+    return Buffer.from(bytes);
   }
 
   async objectExists(key: string): Promise<boolean> {

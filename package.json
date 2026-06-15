@@ -1,0 +1,20 @@
+{
+  "name": "legora-live-coding-case",
+  "private": true,
+  "scripts": {
+    "check": "bash scripts/check-setup.sh",
+    "init-git": "bash scripts/init-git.sh",
+    "setup": "bash scripts/setup.sh",
+    "dev": "pnpm --filter @legora/server dev & pnpm --filter @legora/web dev & wait",
+    "db:generate": "pnpm --filter @legora/server db:generate",
+    "db:migrate": "pnpm --filter @legora/server db:migrate",
+    "db:push": "pnpm --filter @legora/server db:push",
+    "db:seed": "pnpm --filter @legora/server db:seed"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

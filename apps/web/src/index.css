@@ -403,6 +403,21 @@ body {
   color: var(--color-text-critical);
 }
 
+.doc-chip-retry {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-border-focused);
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  padding: 0 var(--space-2xs);
+  flex-shrink: 0;
+}
+.doc-chip-retry:hover {
+  text-decoration: underline;
+}
+
 .doc-chip-delete {
   background: none;
   border: none;

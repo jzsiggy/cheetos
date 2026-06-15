@@ -23,7 +23,21 @@ export default function FilePanel({ chatId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const filesQuery = useQuery(trpc.file.listByChat.queryOptions({ chatId }));
+  const filesQuery = useQuery(
+    trpc.file.listByChat.queryOptions(
+      { chatId },
+      {
+        // Poll while any document is still uploading or processing, then stop.
+        refetchInterval: (query) => {
+          const data = query.state.data;
+          const pending = data?.some(
+            (d) => d.status === "uploading" || d.status === "processing",
+          );
+          return pending ? 1500 : false;
+        },
+      },
+    ),
+  );
 
   const invalidate = () =>
     queryClient.invalidateQueries({
@@ -37,6 +51,16 @@ export default function FilePanel({ chatId }: Props) {
       await invalidate();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete document");
+    }
+  };
+
+  const retryFile = async (fileId: string) => {
+    setError(null);
+    try {
+      await trpcClient.file.retry.mutate({ fileId });
+      await invalidate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to retry document");
     }
   };
 
@@ -113,9 +137,21 @@ export default function FilePanel({ chatId }: Props) {
         {docs.map((doc) => (
           <div key={doc.id} className="doc-chip" title={doc.name}>
             <span className="doc-chip-name">{doc.name}</span>
-            <span className={`doc-status doc-status-${doc.status}`}>
+            <span
+              className={`doc-status doc-status-${doc.status}`}
+              title={doc.status === "failed" && doc.error ? doc.error : undefined}
+            >
               {STATUS_LABEL[doc.status]}
             </span>
+            {doc.status === "failed" && (
+              <button
+                className="doc-chip-retry"
+                type="button"
+                onClick={() => retryFile(doc.id)}
+              >
+                Retry
+              </button>
+            )}
             <button
               className="doc-chip-delete"
               type="button"

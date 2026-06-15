@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { router, publicProcedure, TRPCError, type Context } from "../init";
 import { chats, files } from "../../db/schema";
+import { enqueueFileProcessing } from "../../lib/queue";
 
 // Upload constraints. Kept here as the authoritative server-side guard; the
 // client mirrors the extension list only to pre-filter the file picker.
@@ -77,9 +78,9 @@ export const fileRouter = router({
       return { fileId: file.id, uploadUrl, key };
     }),
 
-  // Step 2 of upload: confirm the bytes landed in the store, then mark the
-  // file ready. Processing is stubbed in this slice — a later slice replaces
-  // this direct `ready` flip with a `processing` state and a background job.
+  // Step 2 of upload: confirm the bytes landed in the store, move the file to
+  // `processing`, and enqueue the background job. The worker performs the
+  // actual processing and transitions the file to `ready` (or `failed`).
   confirmUpload: publicProcedure
     .input(z.object({ fileId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
@@ -92,6 +93,11 @@ export const fileRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "File not found" });
       }
 
+      // Idempotent: a repeat confirm for an already-progressed file is a no-op.
+      if (file.status !== "uploading") {
+        return file;
+      }
+
       const exists = await ctx.storage.objectExists(file.fileProviderItemId);
       if (!exists) {
         throw new TRPCError({
@@ -102,9 +108,42 @@ export const fileRouter = router({
 
       const [updated] = await ctx.db
         .update(files)
-        .set({ status: "ready", error: null })
+        .set({ status: "processing", error: null })
         .where(eq(files.id, input.fileId))
         .returning();
+
+      await enqueueFileProcessing({ fileId: input.fileId });
+
+      return updated;
+    }),
+
+  // Re-process a document that previously failed.
+  retry: publicProcedure
+    .input(z.object({ fileId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [file] = await ctx.db
+        .select()
+        .from(files)
+        .where(eq(files.id, input.fileId));
+
+      if (!file || file.deletedAt) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "File not found" });
+      }
+
+      if (file.status !== "failed") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Only failed documents can be retried",
+        });
+      }
+
+      const [updated] = await ctx.db
+        .update(files)
+        .set({ status: "processing", error: null })
+        .where(eq(files.id, input.fileId))
+        .returning();
+
+      await enqueueFileProcessing({ fileId: input.fileId });
 
       return updated;
     }),

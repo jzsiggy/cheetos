@@ -100,6 +100,29 @@ export const documentChunks = pgTable(
   ],
 );
 
+// A citation on an assistant message pointing at the chunk that supported a
+// claim. Display fields (snippet, section, page) are snapshotted so the
+// citation still renders even if the chunk is later re-processed away.
+export const messageCitations = pgTable("message_citations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  messageId: uuid("message_id")
+    .references(() => messages.id, { onDelete: "cascade" })
+    .notNull(),
+  fileId: uuid("file_id")
+    .references(() => files.id, { onDelete: "cascade" })
+    .notNull(),
+  // Linkage to the originating chunk; nulled if that chunk is later removed.
+  chunkId: uuid("chunk_id").references(() => documentChunks.id, {
+    onDelete: "set null",
+  }),
+  // The bracketed number the model cited inline (e.g. 1 for "[1]").
+  marker: integer("marker").notNull(),
+  snippet: text("snippet").notNull(),
+  sectionPath: text("section_path"),
+  page: integer("page"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Join table: a message can reference many files, and a file can be
 // referenced by many messages.
 export const messageFiles = pgTable(

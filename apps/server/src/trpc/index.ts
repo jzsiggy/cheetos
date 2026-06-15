@@ -5,8 +5,10 @@ import { fileRouter } from "./routers/file";
 
 export { createContext } from "./init";
 export type { MessageRole, FileStatus } from "../db/schema";
+export type { Citation } from "./routers/message";
 // Re-exported so the inferred router/context types stay portable for clients.
 export type { Storage } from "../lib/storage";
+export type { Embedder } from "../lib/embedder";
 
 export const appRouter = router({
   chat: chatRouter,

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTRPC } from "../trpc";
-import type { MessageRole } from "@legora/server/trpc";
+import type { MessageRole, Citation } from "@legora/server/trpc";
 import FilePanel from "./FilePanel";
 
 interface Props {
@@ -54,7 +54,12 @@ export default function ChatView({ chatId }: Props) {
         )}
 
         {messages.map((msg) => (
-          <MessageBubble key={msg.id} role={msg.role} content={msg.content} />
+          <MessageBubble
+            key={msg.id}
+            role={msg.role}
+            content={msg.content}
+            citations={msg.citations ?? []}
+          />
         ))}
 
         {sendMessage.isPending && (
@@ -102,15 +107,71 @@ export default function ChatView({ chatId }: Props) {
   );
 }
 
-function MessageBubble({ role, content }: { role: MessageRole; content: string }) {
+function MessageBubble({
+  role,
+  content,
+  citations,
+}: {
+  role: MessageRole;
+  content: string;
+  citations: Citation[];
+}) {
+  const byMarker = new Map(citations.map((c) => [c.marker, c]));
   return (
     <div className={`message-row ${role}`}>
       <div className={`message-bubble ${role}`}>
         {role === "assistant" && (
           <div className="message-role-label">Assistant</div>
         )}
-        {content}
+        <span className="message-content">
+          {renderWithCitations(content, byMarker)}
+        </span>
+        {citations.length > 0 && (
+          <div className="citations">
+            <div className="citations-title">Sources</div>
+            {citations.map((c) => (
+              <div key={c.marker} className="citation">
+                <span className="citation-marker">[{c.marker}]</span>
+                <div className="citation-body">
+                  <span className="citation-source">
+                    {c.fileName}
+                    {c.sectionPath ? ` — ${c.sectionPath}` : ""}
+                    {c.page != null ? ` (p.${c.page})` : ""}
+                    {c.fileDeleted && (
+                      <span className="citation-deleted"> (deleted)</span>
+                    )}
+                  </span>
+                  <span className="citation-snippet">{c.snippet}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
+}
+
+// Render assistant text with inline [n] markers turned into superscript chips.
+function renderWithCitations(
+  content: string,
+  byMarker: Map<number, Citation>,
+) {
+  return content.split(/(\[\d+\])/g).map((part, i) => {
+    const m = part.match(/^\[(\d+)\]$/);
+    if (m) {
+      const n = Number(m[1]);
+      const cite = byMarker.get(n);
+      return (
+        <sup
+          key={i}
+          className={`cite-marker${cite ? "" : " cite-marker-unknown"}`}
+          title={cite ? `${cite.fileName}: ${cite.snippet}` : undefined}
+        >
+          [{n}]
+        </sup>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
 }

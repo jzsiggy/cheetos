@@ -1,5 +1,3 @@
-# Legora — Live Coding Case
-
 Legal AI chat app built as a pnpm monorepo with a React frontend and an Express + tRPC + PostgreSQL backend. Core CRUD for chats/messages works end-to-end. The AI assistant responds synchronously via `openai.chat.completions.create()` against OpenRouter's OpenAI-compatible API.
 
 ## Tech Stack
@@ -70,16 +68,4 @@ apps/
 | `pnpm db:migrate`  | Apply pending migrations                                |
 | `pnpm db:push`     | Push the current Drizzle schema to the local database   |
 | `pnpm db:seed`     | Seed the database with sample chats and messages        |
-
-
----
-
-# Interview Cases
-
-> **Format:** 90 min onsite
->
-> - 15 min — Intro, problem statement, candidate explores codebase
-> - 30 min — Planning & architecture discussion (whiteboard / verbal)
-> - 45 min — Build with AI, review and refactor code
-
 

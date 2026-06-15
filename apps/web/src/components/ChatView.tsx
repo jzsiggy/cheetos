@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTRPC } from "../trpc";
 import type { MessageRole, Citation } from "@legora/server/trpc";
 import FilePanel from "./FilePanel";
+import { useDocumentUpload } from "../hooks/useDocumentUpload";
 
 interface Props {
   chatId: string;
@@ -13,6 +14,42 @@ export default function ChatView({ chatId }: Props) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const upload = useDocumentUpload(chatId);
+
+  // Drag-and-drop uploading anywhere over the chat. A depth counter keeps the
+  // overlay stable across dragenter/leave on nested children.
+  const [isDragging, setIsDragging] = useState(false);
+  const dragDepth = useRef(0);
+
+  const hasFiles = (e: React.DragEvent) =>
+    Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current += 1;
+    setIsDragging(true);
+  };
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+  };
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!hasFiles(e)) return;
+    dragDepth.current -= 1;
+    if (dragDepth.current <= 0) {
+      dragDepth.current = 0;
+      setIsDragging(false);
+    }
+  };
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragDepth.current = 0;
+    setIsDragging(false);
+    if (hasFiles(e)) {
+      void upload.uploadFiles(e.dataTransfer.files);
+    }
+  };
 
   const messagesQuery = useQuery(
     trpc.message.listByChat.queryOptions({ chatId })
@@ -106,8 +143,22 @@ export default function ChatView({ chatId }: Props) {
   }, [docs.length]);
 
   return (
-    <div className="chat-view">
-      <FilePanel chatId={chatId} />
+    <div
+      className="chat-view"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDragging && (
+        <div className="drop-overlay">
+          <div className="drop-overlay-card">
+            <div className="drop-overlay-title">Drop documents to add them</div>
+            <div className="drop-overlay-subtitle">PDF, DOCX, TXT or Markdown</div>
+          </div>
+        </div>
+      )}
+      <FilePanel chatId={chatId} upload={upload} />
       <div className="messages-area">
         {messagesQuery.isError && (
           <div className="error-state">

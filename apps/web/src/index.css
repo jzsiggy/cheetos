@@ -448,6 +448,45 @@ body {
   height: 100%;
   width: 100%;
   background: var(--color-bg-normal);
+  position: relative;
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 122, 255, 0.06);
+  backdrop-filter: blur(1px);
+  /* Visual only — the underlying .chat-view handles the drop events. */
+  pointer-events: none;
+}
+
+.drop-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-3xl) var(--space-3xl);
+  border-radius: var(--radius-large);
+  border: 2px dashed var(--color-border-focused);
+  background: var(--color-bg-paper);
+  box-shadow: var(--shadow-sm);
+}
+
+.drop-overlay-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-text-normal);
+}
+
+.drop-overlay-subtitle {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--color-text-subtle);
 }
 
 .messages-area {

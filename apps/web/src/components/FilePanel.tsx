@@ -2,12 +2,14 @@ import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTRPC, trpcClient } from "../trpc";
 import type { FileStatus } from "@legora/server/trpc";
+import type { DocumentUpload } from "../hooks/useDocumentUpload";
 
 interface Props {
   chatId: string;
+  upload: DocumentUpload;
 }
 
-const ACCEPT = ".pdf,.docx,.txt,.md";
+export const ACCEPT = ".pdf,.docx,.txt,.md";
 
 const STATUS_LABEL: Record<FileStatus, string> = {
   uploading: "Uploading…",
@@ -16,12 +18,11 @@ const STATUS_LABEL: Record<FileStatus, string> = {
   failed: "Failed",
 };
 
-export default function FilePanel({ chatId }: Props) {
+export default function FilePanel({ chatId, upload }: Props) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const filesQuery = useQuery(
     trpc.file.listByChat.queryOptions(
@@ -45,63 +46,32 @@ export default function FilePanel({ chatId }: Props) {
     });
 
   const deleteFile = async (fileId: string) => {
-    setError(null);
+    setActionError(null);
     try {
       await trpcClient.file.delete.mutate({ fileId });
       await invalidate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete document");
+      setActionError(err instanceof Error ? err.message : "Failed to delete document");
     }
   };
 
   const retryFile = async (fileId: string) => {
-    setError(null);
+    setActionError(null);
     try {
       await trpcClient.file.retry.mutate({ fileId });
       await invalidate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to retry document");
+      setActionError(err instanceof Error ? err.message : "Failed to retry document");
     }
-  };
-
-  const uploadOne = async (file: File) => {
-    // 1. Reserve a row + presigned URL. 2. PUT bytes straight to storage.
-    // 3. Confirm so the server marks it ready.
-    const { uploadUrl, fileId } = await trpcClient.file.createUploadUrl.mutate({
-      chatId,
-      name: file.name,
-      mimeType: file.type || undefined,
-      size: file.size,
-    });
-    await invalidate(); // surface the `uploading` row immediately
-
-    const put = await fetch(uploadUrl, { method: "PUT", body: file });
-    if (!put.ok) {
-      throw new Error(`Upload to storage failed (${put.status})`);
-    }
-
-    await trpcClient.file.confirmUpload.mutate({ fileId });
-    await invalidate();
   };
 
   const handleFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    setError(null);
-    setBusy(true);
-    try {
-      for (const file of Array.from(fileList)) {
-        await uploadOne(file);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
-      await invalidate();
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
+    await upload.uploadFiles(fileList);
+    if (inputRef.current) inputRef.current.value = "";
   };
 
   const docs = filesQuery.data ?? [];
+  const error = upload.error ?? actionError;
 
   return (
     <div className="doc-panel">
@@ -119,9 +89,9 @@ export default function FilePanel({ chatId }: Props) {
           className="doc-upload-btn"
           type="button"
           onClick={() => inputRef.current?.click()}
-          disabled={busy}
+          disabled={upload.busy}
         >
-          {busy ? "Uploading…" : "+ Upload"}
+          {upload.busy ? "Uploading…" : "+ Upload"}
         </button>
       </div>
 

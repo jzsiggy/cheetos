@@ -61,7 +61,7 @@ class VoyageEmbedder implements Embedder {
 // hashing bag-of-words vectorizer: texts that share words get higher cosine
 // similarity, so retrieval is lexically meaningful (not semantic) and the
 // pipeline is fully runnable without a key.
-class FakeEmbedder implements Embedder {
+export class FakeEmbedder implements Embedder {
   readonly dimension = EMBEDDING_DIMENSIONS;
 
   private vec(text: string): number[] {

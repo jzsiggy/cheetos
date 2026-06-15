@@ -18,6 +18,33 @@ export default function ChatView({ chatId }: Props) {
     trpc.message.listByChat.queryOptions({ chatId })
   );
 
+  const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
+  const knownFileIds = useRef<Set<string> | null>(null);
+
+  // Shares the cache (and polling) with FilePanel's identical query.
+  const filesQuery = useQuery(trpc.file.listByChat.queryOptions({ chatId }));
+  const docs = filesQuery.data ?? [];
+
+  // Auto-attach documents uploaded while composing: any file id that appears
+  // after the initial load gets pre-selected as a forced reference.
+  useEffect(() => {
+    if (!filesQuery.data) return;
+    const ids = new Set(filesQuery.data.map((d) => d.id));
+    if (knownFileIds.current === null) {
+      knownFileIds.current = ids; // baseline: don't auto-select existing docs
+      return;
+    }
+    const fresh = filesQuery.data.filter((d) => !knownFileIds.current!.has(d.id));
+    if (fresh.length > 0) {
+      setSelectedFileIds((prev) => {
+        const next = new Set(prev);
+        fresh.forEach((d) => next.add(d.id));
+        return next;
+      });
+    }
+    knownFileIds.current = ids;
+  }, [filesQuery.data]);
+
   const sendMessage = useMutation(
     trpc.message.create.mutationOptions({
       onSuccess: () => {
@@ -25,6 +52,7 @@ export default function ChatView({ chatId }: Props) {
           queryKey: trpc.message.listByChat.queryKey({ chatId }),
         });
         setContent("");
+        setSelectedFileIds(new Set());
       },
     })
   );
@@ -33,15 +61,49 @@ export default function ChatView({ chatId }: Props) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messagesQuery.data]);
 
+  const readyDocs = docs.filter((d) => d.status === "ready");
+  const processingDocs = docs.filter(
+    (d) => d.status === "uploading" || d.status === "processing"
+  );
+  const existingIds = new Set(docs.map((d) => d.id));
+  // Selected forced references, pruned to documents that still exist and ready.
+  const selectedReadyIds = readyDocs
+    .filter((d) => selectedFileIds.has(d.id))
+    .map((d) => d.id);
+
+  const isBlocked = processingDocs.length > 0;
+
+  const toggleSelected = (fileId: string) => {
+    setSelectedFileIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
+  };
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (content.trim() && !sendMessage.isPending) {
-      sendMessage.mutate({ chatId, content: content.trim() });
+    if (content.trim() && !sendMessage.isPending && !isBlocked) {
+      sendMessage.mutate({
+        chatId,
+        content: content.trim(),
+        fileIds: selectedReadyIds,
+      });
     }
   };
 
   const messages = messagesQuery.data ?? [];
   const isEmpty = messages.length === 0 && !sendMessage.isPending;
+
+  // Drop selections for documents that were deleted.
+  useEffect(() => {
+    setSelectedFileIds((prev) => {
+      if ([...prev].every((id) => existingIds.has(id))) return prev;
+      return new Set([...prev].filter((id) => existingIds.has(id)));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docs.length]);
 
   return (
     <div className="chat-view">
@@ -86,18 +148,50 @@ export default function ChatView({ chatId }: Props) {
       </div>
 
       <div className="input-area">
+        {readyDocs.length > 0 && (
+          <div className="attach-row">
+            <span className="attach-label">Reference:</span>
+            {readyDocs.map((d) => {
+              const on = selectedFileIds.has(d.id);
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className={`attach-chip${on ? " attach-chip-on" : ""}`}
+                  onClick={() => toggleSelected(d.id)}
+                  title={
+                    on
+                      ? "Click to stop referencing this document"
+                      : "Click to force-reference this document"
+                  }
+                >
+                  {on ? "✓ " : "+ "}
+                  {d.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {isBlocked && (
+          <div className="attach-hint">
+            Waiting for {processingDocs.map((d) => d.name).join(", ")} to finish
+            processing…
+          </div>
+        )}
         <form onSubmit={handleSend}>
           <input
             className="input-pill"
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Type a message..."
+            placeholder={
+              isBlocked ? "Waiting for documents to process…" : "Type a message..."
+            }
             disabled={sendMessage.isPending}
           />
           <button
             className="btn-pill"
             type="submit"
-            disabled={sendMessage.isPending || !content.trim()}
+            disabled={sendMessage.isPending || !content.trim() || isBlocked}
           >
             {sendMessage.isPending ? "Sending..." : "Send"}
           </button>

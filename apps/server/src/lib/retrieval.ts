@@ -32,15 +32,21 @@ interface ChunkRow {
   similarity: number;
 }
 
-// Ambient retrieval: nearest chunks across all of the chat's ready, non-deleted
-// documents, greedily filling the token budget up to topK.
-export async function retrieveContext(
+// Nearest chunks across the chat's ready, non-deleted documents, optionally
+// scoped to a set of files.
+async function searchChunks(
   database: typeof db,
-  embedder: Embedder,
-  params: { chatId: string; queryText: string },
-): Promise<RetrievedChunk[]> {
-  const queryVec = await embedder.embedQuery(params.queryText);
-  const literal = `[${queryVec.join(",")}]`;
+  literal: string,
+  chatId: string,
+  opts: { fileIds?: string[]; limit: number },
+): Promise<ChunkRow[]> {
+  const fileFilter =
+    opts.fileIds && opts.fileIds.length > 0
+      ? sql`AND dc.file_id IN (${sql.join(
+          opts.fileIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`
+      : sql``;
 
   const result = await database.execute(sql`
     SELECT dc.id AS chunk_id, dc.file_id, f.name AS file_name,
@@ -48,33 +54,80 @@ export async function retrieveContext(
            1 - (dc.embedding <=> ${literal}::vector) AS similarity
     FROM document_chunks dc
     JOIN files f ON f.id = dc.file_id
-    WHERE f.chat_id = ${params.chatId}
+    WHERE f.chat_id = ${chatId}
       AND f.deleted_at IS NULL
       AND f.status = 'ready'
+      ${fileFilter}
     ORDER BY dc.embedding <=> ${literal}::vector
-    LIMIT ${RETRIEVAL_CONFIG.candidatePool}
+    LIMIT ${opts.limit}
   `);
 
-  const rows = (result.rows ?? []) as unknown as ChunkRow[];
+  return (result.rows ?? []) as unknown as ChunkRow[];
+}
+
+function toRetrieved(r: ChunkRow): RetrievedChunk {
+  return {
+    chunkId: r.chunk_id,
+    fileId: r.file_id,
+    fileName: r.file_name,
+    sectionPath: r.section_path,
+    page: r.page,
+    content: r.content,
+    tokenCount: Number(r.token_count),
+    similarity: Number(r.similarity),
+  };
+}
+
+// Retrieval with additive-guaranteed forcing: force-referenced documents get up
+// to half the token budget reserved for their top chunks; the rest is filled
+// ambiently across all ready documents and deduplicated. Forced chunks come
+// first so their citation markers are stable and prominent.
+export async function retrieveContext(
+  database: typeof db,
+  embedder: Embedder,
+  params: { chatId: string; queryText: string; forcedFileIds?: string[] },
+): Promise<RetrievedChunk[]> {
+  const queryVec = await embedder.embedQuery(params.queryText);
+  const literal = `[${queryVec.join(",")}]`;
+  const { topK, tokenBudget, candidatePool } = RETRIEVAL_CONFIG;
+  const forcedFileIds = params.forcedFileIds ?? [];
 
   const selected: RetrievedChunk[] = [];
+  const seen = new Set<string>();
   let tokens = 0;
-  for (const r of rows) {
-    if (selected.length >= RETRIEVAL_CONFIG.topK) break;
+
+  const tryAdd = (r: ChunkRow, cap: number): boolean => {
+    if (selected.length >= topK) return false;
+    if (seen.has(r.chunk_id)) return true; // already included; keep scanning
     const tc = Number(r.token_count);
-    if (tokens + tc > RETRIEVAL_CONFIG.tokenBudget && selected.length > 0) break;
-    selected.push({
-      chunkId: r.chunk_id,
-      fileId: r.file_id,
-      fileName: r.file_name,
-      sectionPath: r.section_path,
-      page: r.page,
-      content: r.content,
-      tokenCount: tc,
-      similarity: Number(r.similarity),
-    });
+    if (tokens + tc > cap && selected.length > 0) return false;
+    selected.push(toRetrieved(r));
+    seen.add(r.chunk_id);
     tokens += tc;
+    return true;
+  };
+
+  // 1. Forced documents: reserve up to half the budget for their top chunks.
+  if (forcedFileIds.length > 0) {
+    const forcedBudget = Math.floor(tokenBudget / 2);
+    const forcedRows = await searchChunks(database, literal, params.chatId, {
+      fileIds: forcedFileIds,
+      limit: candidatePool,
+    });
+    for (const r of forcedRows) {
+      if (!tryAdd(r, forcedBudget)) break;
+    }
   }
+
+  // 2. Ambient over all ready documents, filling the remaining budget.
+  const ambientRows = await searchChunks(database, literal, params.chatId, {
+    limit: candidatePool,
+  });
+  for (const r of ambientRows) {
+    if (selected.length >= topK) break;
+    tryAdd(r, tokenBudget);
+  }
+
   return selected;
 }
 

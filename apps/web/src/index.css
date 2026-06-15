@@ -610,6 +610,57 @@ body {
   align-items: center;
 }
 
+.attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
+.attach-label {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-subtle);
+  font-weight: 500;
+}
+
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  padding: var(--space-xs) var(--space-lg);
+  border-radius: var(--radius-max);
+  border: 1px solid var(--color-border-neutral);
+  background: var(--color-bg-paper);
+  color: var(--color-text-low-contrast);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background var(--duration-fast) var(--ease-out),
+              border-color var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out);
+}
+.attach-chip:hover {
+  border-color: var(--color-border-focused);
+}
+.attach-chip-on {
+  background: var(--color-surface-info);
+  border-color: var(--color-border-focused);
+  color: var(--color-border-focused);
+  font-weight: 500;
+}
+
+.attach-hint {
+  margin-bottom: var(--space-lg);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-assistive);
+}
+
 .empty-state {
   display: flex;
   align-items: center;

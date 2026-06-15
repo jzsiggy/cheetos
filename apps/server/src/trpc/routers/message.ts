@@ -1,8 +1,14 @@
 import { z } from 'zod';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { APIError } from 'openai';
 import { router, publicProcedure, TRPCError } from '../init';
-import { chats, messages, messageCitations, files } from '../../db/schema';
+import {
+  chats,
+  messages,
+  messageCitations,
+  messageFiles,
+  files,
+} from '../../db/schema';
 import {
   openai,
   OPENROUTER_MODEL,
@@ -94,6 +100,8 @@ export const messageRouter = router({
       z.object({
         chatId: z.string().uuid(),
         content: z.string().min(1),
+        // Documents the message forcefully references.
+        fileIds: z.array(z.string().uuid()).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -108,6 +116,25 @@ export const messageRouter = router({
           message: 'Chat not found',
         });
       }
+
+      // Validate the forced-reference set: only ready, non-deleted documents in
+      // this chat count.
+      const requestedFileIds = [...new Set(input.fileIds ?? [])];
+      const forcedFileIds = requestedFileIds.length
+        ? (
+            await ctx.db
+              .select({ id: files.id })
+              .from(files)
+              .where(
+                and(
+                  inArray(files.id, requestedFileIds),
+                  eq(files.chatId, input.chatId),
+                  eq(files.status, 'ready'),
+                  isNull(files.deletedAt),
+                ),
+              )
+          ).map((f) => f.id)
+        : [];
 
       const [userMessage] = await ctx.db
         .insert(messages)
@@ -125,16 +152,29 @@ export const messageRouter = router({
         });
       }
 
+      // Record the forced-reference set against the user message.
+      if (forcedFileIds.length > 0) {
+        await ctx.db
+          .insert(messageFiles)
+          .values(
+            forcedFileIds.map((fileId) => ({
+              messageId: userMessage.id,
+              fileId,
+            })),
+          );
+      }
+
       const chatMessages = await ctx.db
         .select()
         .from(messages)
         .where(eq(messages.chatId, input.chatId))
         .orderBy(messages.createdAt);
 
-      // Ambient retrieval over the chat's ready documents.
+      // Retrieval over the chat's ready documents, with forced docs guaranteed.
       const retrieved = await retrieveContext(ctx.db, ctx.embedder, {
         chatId: input.chatId,
         queryText: input.content,
+        forcedFileIds,
       });
 
       const history = chatMessages.slice(0, -1);

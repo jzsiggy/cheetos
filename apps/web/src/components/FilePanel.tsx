@@ -30,6 +30,16 @@ export default function FilePanel({ chatId }: Props) {
       queryKey: trpc.file.listByChat.queryKey({ chatId }),
     });
 
+  const deleteFile = async (fileId: string) => {
+    setError(null);
+    try {
+      await trpcClient.file.delete.mutate({ fileId });
+      await invalidate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete document");
+    }
+  };
+
   const uploadOne = async (file: File) => {
     // 1. Reserve a row + presigned URL. 2. PUT bytes straight to storage.
     // 3. Confirm so the server marks it ready.
@@ -106,6 +116,15 @@ export default function FilePanel({ chatId }: Props) {
             <span className={`doc-status doc-status-${doc.status}`}>
               {STATUS_LABEL[doc.status]}
             </span>
+            <button
+              className="doc-chip-delete"
+              type="button"
+              aria-label={`Delete ${doc.name}`}
+              title="Delete document"
+              onClick={() => deleteFile(doc.id)}
+            >
+              ×
+            </button>
           </div>
         ))}
       </div>

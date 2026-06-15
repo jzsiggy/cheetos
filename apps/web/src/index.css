@@ -403,6 +403,28 @@ body {
   color: var(--color-text-critical);
 }
 
+.doc-chip-delete {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-text-subtle);
+  font-size: 15px;
+  line-height: 1;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background var(--duration-fast) var(--ease-out),
+              color var(--duration-fast) var(--ease-out);
+}
+.doc-chip-delete:hover {
+  background: var(--color-surface-neutral-active);
+  color: var(--color-fill-critical);
+}
+
 /* --- ChatView styles --- */
 
 .chat-view {

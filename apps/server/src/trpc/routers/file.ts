@@ -109,6 +109,32 @@ export const fileRouter = router({
       return updated;
     }),
 
+  // Soft-delete a document: mark it deleted so it leaves the chat's context
+  // and document list, but never destroy the row or its stored object.
+  // Idempotent — deleting an already-deleted document succeeds without
+  // overwriting the original deletion time.
+  delete: publicProcedure
+    .input(z.object({ fileId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const [file] = await ctx.db
+        .select({ id: files.id, deletedAt: files.deletedAt })
+        .from(files)
+        .where(eq(files.id, input.fileId));
+
+      if (!file) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "File not found" });
+      }
+
+      if (!file.deletedAt) {
+        await ctx.db
+          .update(files)
+          .set({ deletedAt: new Date() })
+          .where(and(eq(files.id, input.fileId), isNull(files.deletedAt)));
+      }
+
+      return { success: true };
+    }),
+
   // All non-deleted documents available in a chat's context.
   listByChat: publicProcedure
     .input(z.object({ chatId: z.string().uuid() }))

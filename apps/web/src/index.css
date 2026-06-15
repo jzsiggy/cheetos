@@ -297,6 +297,112 @@ body {
   padding: var(--space-3xl) var(--space-xl);
 }
 
+/* --- Document panel styles --- */
+
+.doc-panel {
+  border-bottom: 1px solid var(--color-border-separator);
+  background: var(--color-bg-paper);
+  padding: var(--space-lg) var(--space-3xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.doc-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.doc-panel-title {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--color-text-low-contrast);
+}
+
+.doc-upload-btn {
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-medium);
+  border: 1px solid var(--color-border-neutral);
+  background: var(--color-bg-paper);
+  color: var(--color-text-normal);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.doc-upload-btn:hover {
+  background: var(--color-surface-neutral);
+}
+.doc-upload-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.doc-panel-error {
+  color: var(--color-text-critical);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.doc-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+
+.doc-empty {
+  color: var(--color-text-subtle);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.doc-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-max);
+  background: var(--color-surface-neutral);
+  max-width: 280px;
+}
+
+.doc-chip-name {
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--color-text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-status {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-max);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.doc-status-uploading,
+.doc-status-processing {
+  background: var(--color-surface-info);
+  color: var(--color-text-assistive);
+}
+.doc-status-ready {
+  background: rgba(14, 138, 22, 0.12);
+  color: #0e8a16;
+}
+.doc-status-failed {
+  background: var(--color-surface-critical);
+  color: var(--color-text-critical);
+}
+
 /* --- ChatView styles --- */
 
 .chat-view {

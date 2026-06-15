@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTRPC } from "../trpc";
 import type { MessageRole } from "@legora/server/trpc";
+import FilePanel from "./FilePanel";
 
 interface Props {
   chatId: string;
@@ -44,6 +45,7 @@ export default function ChatView({ chatId }: Props) {
 
   return (
     <div className="chat-view">
+      <FilePanel chatId={chatId} />
       <div className="messages-area">
         {messagesQuery.isError && (
           <div className="error-state">

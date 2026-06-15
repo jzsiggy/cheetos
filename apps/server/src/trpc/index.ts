@@ -1,13 +1,17 @@
 import { router, createContext } from "./init";
 import { chatRouter } from "./routers/chat";
 import { messageRouter } from "./routers/message";
+import { fileRouter } from "./routers/file";
 
 export { createContext } from "./init";
-export type { MessageRole } from "../db/schema";
+export type { MessageRole, FileStatus } from "../db/schema";
+// Re-exported so the inferred router/context types stay portable for clients.
+export type { Storage } from "../lib/storage";
 
 export const appRouter = router({
   chat: chatRouter,
   message: messageRouter,
+  file: fileRouter,
 });
 
 export type AppRouter = typeof appRouter;
